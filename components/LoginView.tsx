@@ -1,3 +1,5 @@
+
+
 import React, { useState } from 'react';
 import { BookIcon, EyeIcon, EyeSlashIcon, BookOutlineIcon, CodeBracketIcon } from './icons';
 import { useLocalization } from '../contexts/LocalizationContext';
@@ -44,6 +46,7 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSwitchToSignUp }) => {
               <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100 font-didot">
                   Pacil <span className="text-primary-600 dark:text-primary-500">Book</span>
               </h1>
+              <p className="text-lg font-semibold text-gray-800 dark:text-gray-200 mt-2">Selamat Datang 😊🙏</p>
               <p className="text-gray-500 dark:text-gray-400 mt-1">{t('login_welcome')}</p>
           </div>
 

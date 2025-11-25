@@ -20,7 +20,7 @@ const BookCarousel: React.FC<BookCarouselProps> = ({
     books, 
     onSelectBook, 
     onAddToBag, 
-    onDownload,
+    onDownload, 
     currentUser,
     onDeleteBook,
 }) => {
@@ -54,7 +54,7 @@ const BookCarousel: React.FC<BookCarouselProps> = ({
       </div>
       <div 
         ref={scrollRef}
-        className="flex space-x-6 overflow-x-auto pb-4 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 scrollbar-hide"
+        className="flex space-x-6 overflow-x-auto py-8 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 scrollbar-hide"
       >
         {books.map((book) => (
           <RakBookCard 

@@ -5,7 +5,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Book, User, View, FilterOptions, Notification, Folder, ReadingPreferences, Highlight } from './types';
 
 // Contexts
-import { LocalizationProvider } from './contexts/LocalizationContext';
+import { LocalizationProvider, useLocalization } from './contexts/LocalizationContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 
 // Components
@@ -82,12 +82,7 @@ const MOCK_USERS: User[] = [
     }
 ];
 
-const App: React.FC = () => {
-    // Authentication State
-    const [users, setUsers] = useState<User[]>(MOCK_USERS);
-    const [currentUser, setCurrentUser] = useState<User | null>(null);
-    const [authView, setAuthView] = useState<'login' | 'signup'>('login');
-    
+const MainApp: React.FC<{ currentUser: User, setCurrentUser: (u: User | null) => void, users: User[], setUsers: React.Dispatch<React.SetStateAction<User[]>> }> = ({ currentUser, setCurrentUser, users, setUsers }) => {
     // UI State
     const [view, setView] = useState<View>('rak');
     const [selectedBook, setSelectedBook] = useState<Book | null>(null);
@@ -112,37 +107,14 @@ const App: React.FC = () => {
 
     // Modals & Notifications
     const [notifications, setNotifications] = useState<Notification[]>([]);
-    const [confirmation, setConfirmation] = useState<{ isOpen: boolean; title: string; message: string; onConfirm: () => void; confirmText?: string; } | null>(null);
+    const [confirmation, setConfirmation] = useState<{ isOpen: boolean; title: string; message: string; onConfirm: () => void; confirmText?: string; isAlert?: boolean; } | null>(null);
     const [addToBagModalBook, setAddToBagModalBook] = useState<Book | null>(null);
     const [isCreateFolderModalOpen, setCreateFolderModalOpen] = useState(false);
 
     // Reading Preferences
     const [readingPrefs, setReadingPrefs] = useState<ReadingPreferences>({ fontSize: 16, fontFamily: 'sans' });
-
-    // Handlers
-    const handleLogin = (email: string, password: string): boolean => {
-        let user = users.find(u => u.email === email && u.password === password);
-
-        // Special admin login logic
-        if (!user && email.endsWith('@admin.sk') && password === 'admin') {
-            user = {
-                name: 'Admin',
-                email: email,
-                password: 'admin',
-                phone: '',
-                nim: '',
-                profilePicture: '',
-                isAdmin: true,
-            };
-        }
-
-        if (user) {
-            setCurrentUser(user);
-            addNotification('security', `notif_login_success`);
-            return true;
-        }
-        return false;
-    };
+    
+    const { t } = useLocalization();
 
     const handleLogout = () => {
         setConfirmation({
@@ -152,15 +124,6 @@ const App: React.FC = () => {
             confirmText: 'Keluar',
             onConfirm: () => setCurrentUser(null),
         });
-    };
-
-    const handleSignUp = (newUser: Omit<User, 'profilePicture' | 'isAdmin'>): { success: boolean, message?: string } => {
-        if (users.some(u => u.email === newUser.email)) {
-            return { success: false, message: 'Email sudah terdaftar.' };
-        }
-        const user: User = { ...newUser, profilePicture: '', isAdmin: false };
-        setUsers(prev => [...prev, user]);
-        return { success: true };
     };
     
     const handleSaveUser = (updatedUser: User) => {
@@ -200,11 +163,13 @@ const App: React.FC = () => {
     };
 
     const handleDeleteBook = (bookId: string) => {
+        const book = userBooks.find(b => b.id === bookId);
+        const title = book ? book.title : 'ini';
         setConfirmation({
             isOpen: true,
-            title: 'Konfirmasi Hapus',
-            message: `Anda yakin ingin menghapus buku ini dari koleksi Punyaku?`,
-            confirmText: 'Hapus',
+            title: t('punyaku_delete_confirm_title'),
+            message: t('punyaku_delete_confirm_message').replace('{title}', title),
+            confirmText: t('punyaku_delete_button'),
             onConfirm: () => {
                 setUserBooks(prev => prev.filter(b => b.id !== bookId));
             }
@@ -261,22 +226,44 @@ const App: React.FC = () => {
         setFolders(prev => [...prev, newFolder]);
         setCreateFolderModalOpen(false);
         addNotification('success', `Folder "${folderName}" berhasil dibuat.`);
+        
+        // Interactive Dialog for feedback
+        setConfirmation({
+            isOpen: true,
+            title: "Berhasil",
+            message: "Folder Berhasil Dibuat",
+            confirmText: "OK",
+            onConfirm: () => {},
+            isAlert: true
+        });
+
         if (addToBagModalBook) {
             handleAddToFolder(addToBagModalBook, newFolder.id);
         }
     };
     
     const handleAddToFolder = (book: Book, folderId: string) => {
+        let added = false;
         setFolders(prev => prev.map(f => {
             if (f.id === folderId && !f.books.some(b => b.id === book.id)) {
+                added = true;
                 return { ...f, books: [...f.books, book] };
             }
             return f;
         }));
         setAddToBagModalBook(null);
         const folder = folders.find(f => f.id === folderId);
-        if (folder) {
+        if (folder && added) {
             addNotification('success', `Buku "${book.title}" ditambahkan ke folder "${folder.name}".`);
+            // Interactive Dialog for feedback
+            setConfirmation({
+                isOpen: true,
+                title: "Berhasil",
+                message: "Buku Telah Ditambahkan di Tas",
+                confirmText: "OK",
+                onConfirm: () => {},
+                isAlert: true
+            });
         }
     };
     
@@ -462,6 +449,104 @@ const App: React.FC = () => {
         }
     };
 
+    return (
+        <div className="flex h-screen font-sans">
+            <Sidebar 
+                view={view} 
+                setView={setView} 
+                onLogout={handleLogout} 
+                currentUser={currentUser}
+                isCollapsed={isSidebarCollapsed}
+                setCollapsed={setSidebarCollapsed}
+            />
+            <div className="flex-1 flex flex-col overflow-hidden">
+                {!readingBook && (
+                        <Header
+                        isMenuOpen={isMenuOpen}
+                        setMenuOpen={setMenuOpen}
+                        view={view}
+                        setView={setView}
+                        onLogout={handleLogout}
+                        searchTerm={searchTerm}
+                        setSearchTerm={setSearchTerm}
+                        filterOptions={filterOptions}
+                        setFilterOptions={setFilterOptions}
+                        notifications={notifications}
+                        onMarkNotificationAsRead={(id) => setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n))}
+                        onMarkAllNotificationsAsRead={() => setNotifications(prev => prev.map(n => ({...n, isRead: true})))}
+                        onClearAllNotifications={() => setNotifications([])}
+                        currentUser={currentUser}
+                    />
+                )}
+                <main className="flex-1 overflow-x-hidden overflow-y-auto">
+                    {renderContent()}
+                </main>
+            </div>
+
+            {confirmation?.isOpen && (
+                <ConfirmationModal {...confirmation} onClose={() => setConfirmation(null)} />
+            )}
+
+            {addToBagModalBook && (
+                <AddToBagModal 
+                    book={addToBagModalBook}
+                    folders={folders}
+                    onClose={() => setAddToBagModalBook(null)}
+                    onAddToFolder={handleAddToFolder}
+                    onCreateFolder={() => {
+                        setCreateFolderModalOpen(true);
+                    }}
+                />
+            )}
+            
+            {isCreateFolderModalOpen && (
+                <CreateFolderModal
+                    onClose={() => setCreateFolderModalOpen(false)}
+                    onCreate={handleCreateFolder}
+                />
+            )}
+        </div>
+    );
+};
+
+const App: React.FC = () => {
+    // Authentication State
+    const [users, setUsers] = useState<User[]>(MOCK_USERS);
+    const [currentUser, setCurrentUser] = useState<User | null>(null);
+    const [authView, setAuthView] = useState<'login' | 'signup'>('login');
+    
+    const handleLogin = (email: string, password: string): boolean => {
+        let user = users.find(u => u.email === email && u.password === password);
+
+        // Special admin login logic
+        if (!user && email.endsWith('@admin.sk') && password === 'admin') {
+            user = {
+                name: 'Admin',
+                email: email,
+                password: 'admin',
+                phone: '',
+                nim: '',
+                profilePicture: '',
+                isAdmin: true,
+            };
+        }
+
+        if (user) {
+            setCurrentUser(user);
+            return true;
+        }
+        return false;
+    };
+
+    const handleSignUp = (newUser: Omit<User, 'profilePicture' | 'isAdmin'>): { success: boolean, message?: string } => {
+        if (users.some(u => u.email === newUser.email)) {
+            return { success: false, message: 'Email sudah terdaftar.' };
+        }
+        const user: User = { ...newUser, profilePicture: '', isAdmin: false };
+        setUsers(prev => [...prev, user]);
+        return { success: true };
+    };
+
     if (!currentUser) {
         return (
             <ThemeProvider>
@@ -479,63 +564,7 @@ const App: React.FC = () => {
     return (
         <ThemeProvider>
             <LocalizationProvider>
-                <div className="flex h-screen font-sans">
-                    <Sidebar 
-                        view={view} 
-                        setView={setView} 
-                        onLogout={handleLogout} 
-                        currentUser={currentUser}
-                        isCollapsed={isSidebarCollapsed}
-                        setCollapsed={setSidebarCollapsed}
-                    />
-                    <div className="flex-1 flex flex-col overflow-hidden">
-                        {!readingBook && (
-                             <Header
-                                isMenuOpen={isMenuOpen}
-                                setMenuOpen={setMenuOpen}
-                                view={view}
-                                setView={setView}
-                                onLogout={handleLogout}
-                                searchTerm={searchTerm}
-                                setSearchTerm={setSearchTerm}
-                                filterOptions={filterOptions}
-                                setFilterOptions={setFilterOptions}
-                                notifications={notifications}
-                                onMarkNotificationAsRead={(id) => setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n))}
-                                onMarkAllNotificationsAsRead={() => setNotifications(prev => prev.map(n => ({...n, isRead: true})))}
-                                onClearAllNotifications={() => setNotifications([])}
-                                currentUser={currentUser}
-                            />
-                        )}
-                        <main className="flex-1 overflow-x-hidden overflow-y-auto">
-                            {renderContent()}
-                        </main>
-                    </div>
-                </div>
-
-                {confirmation?.isOpen && (
-                    <ConfirmationModal {...confirmation} onClose={() => setConfirmation(null)} />
-                )}
-
-                {addToBagModalBook && (
-                    <AddToBagModal 
-                        book={addToBagModalBook}
-                        folders={folders}
-                        onClose={() => setAddToBagModalBook(null)}
-                        onAddToFolder={handleAddToFolder}
-                        onCreateFolder={() => {
-                            setCreateFolderModalOpen(true);
-                        }}
-                    />
-                )}
-                
-                {isCreateFolderModalOpen && (
-                    <CreateFolderModal
-                        onClose={() => setCreateFolderModalOpen(false)}
-                        onCreate={handleCreateFolder}
-                    />
-                )}
-
+                <MainApp currentUser={currentUser} setCurrentUser={setCurrentUser} users={users} setUsers={setUsers} />
             </LocalizationProvider>
         </ThemeProvider>
     );
